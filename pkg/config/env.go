@@ -44,6 +44,10 @@ type EnvConfig struct {
 	MaxBatchSize             int  `env:"MAX_BATCH_SIZE" envDefault:"100"`
 	PatternMonitoringEnabled bool `env:"PATTERN_MONITORING_ENABLED" envDefault:"false"`
 
+	// MaxFileBytes is the maximum file size (in bytes) accepted by the file
+	// analysis endpoint. Defaults to 50 MiB.
+	MaxFileBytes int64 `env:"MAX_FILE_BYTES" envDefault:"52428800"`
+
 	// OTel configuration
 	OTel struct {
 		Enabled      bool   `env:"ENABLED" envDefault:"false"`

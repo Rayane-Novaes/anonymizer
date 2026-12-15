@@ -45,7 +45,7 @@ For binary formats (PDF, DOCX, PPTX) the `content` **must** be base64-encoded an
 | `application/vnd.openxmlformats-officedocument.wordprocessingml.document` | DOCX (Word) | base64 |
 | `application/vnd.openxmlformats-officedocument.presentationml.presentation` | PPTX (PowerPoint) | base64 |
 
-Content is limited to **20 MB**. The MIME type is matched against an explicit allowlist, so unexpected formats (for example `text/html`) are rejected with `422 UNSUPPORTED_FORMAT`.
+Content is limited to **50 MB** by default, configurable via the `MAX_FILE_BYTES` env var. The MIME type is matched against an explicit allowlist, so unexpected formats (for example `text/html`) are rejected with `422 UNSUPPORTED_FORMAT`.
 
 > DOCX and PPTX text extraction reads only text runs (`<w:t>` / `<a:t>`). Macros, embedded objects, and images are ignored and never inspected.
 

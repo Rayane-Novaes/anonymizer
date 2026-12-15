@@ -76,7 +76,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	defer span.Finish()
 
 	var req AnalyzeRequest
-	if err := json.NewDecoder(io.LimitReader(r.Body, maxFileBytes+4096)).Decode(&req); err != nil {
+	if err := json.NewDecoder(io.LimitReader(r.Body, maxRequestBodyBytes())).Decode(&req); err != nil {
 		h.logger.WarnContext(ctx, "Failed to decode request body", slog.String("error", err.Error()))
 		respondError(w, http.StatusBadRequest, "INVALID_REQUEST", "request body is not valid JSON")
 		return

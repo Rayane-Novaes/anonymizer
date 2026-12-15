@@ -183,6 +183,7 @@ func (a *AnonymizerServer) Handler() http.Handler {
 	}
 	h := handler.NewHandler(cfg)
 
+	fileanalysis.SetMaxFileBytes(a.envConfig.MaxFileBytes)
 	fileHandler := fileanalysis.NewHandler(a.privacyService, a.globalExceptions, a.logger)
 
 	router.Route("/api/v1", func(r chi.Router) {
