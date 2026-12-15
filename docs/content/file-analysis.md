@@ -44,10 +44,21 @@ For binary formats (PDF, DOCX, PPTX) the `content` **must** be base64-encoded an
 | `application/pdf` | PDF | base64 |
 | `application/vnd.openxmlformats-officedocument.wordprocessingml.document` | DOCX (Word) | base64 |
 | `application/vnd.openxmlformats-officedocument.presentationml.presentation` | PPTX (PowerPoint) | base64 |
+| `application/zip` | ZIP archive | base64 |
 
 Content is limited to **50 MB** by default, configurable via the `MAX_FILE_BYTES` env var. The MIME type is matched against an explicit allowlist, so unexpected formats (for example `text/html`) are rejected with `422 UNSUPPORTED_FORMAT`.
 
 > DOCX and PPTX text extraction reads only text runs (`<w:t>` / `<a:t>`). Macros, embedded objects, and images are ignored and never inspected.
+
+### ZIP archives
+
+A ZIP is extracted and every supported entry (PDF, DOCX, PPTX, CSV, TXT) is analyzed; the endpoint reports the union of entities found. Extraction is bounded by the following protections:
+
+- maximum of **100 entries** per archive;
+- maximum **3 levels** of nested ZIPs;
+- total expanded size capped at the `MAX_FILE_BYTES` limit (zip-bomb protection);
+- unsafe entry paths (absolute paths and `..` traversal) are ignored;
+- directories and unsupported entries (images, binaries) are skipped.
 
 ## Response
 

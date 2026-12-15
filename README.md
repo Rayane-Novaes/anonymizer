@@ -87,7 +87,7 @@ curl -X POST http://localhost:8080/api/v1/anonymize/batch \
 
 Detects PII inside a document and reports the entities found. It **does not anonymize** and never returns the file content.
 
-Supported formats: `text/plain`, `text/csv`, `application/pdf`, DOCX, and PPTX (max **50 MB** by default, configurable via the `MAX_FILE_BYTES` env var). Text content is sent as a raw UTF-8 string; binary formats (PDF, DOCX, PPTX) are sent base64-encoded with `"content_encoding": "base64"`.
+Supported formats: `text/plain`, `text/csv`, `application/pdf`, DOCX, PPTX, and ZIP archives (max **50 MB** by default, configurable via the `MAX_FILE_BYTES` env var). Text content is sent as a raw UTF-8 string; binary formats (PDF, DOCX, PPTX, ZIP) are sent base64-encoded with `"content_encoding": "base64"`.
 
 ```bash
 curl -X POST http://localhost:8080/api/v1/files/analyze \

@@ -7,6 +7,7 @@ import (
 	"encoding/xml"
 	"fmt"
 	"io"
+	"path"
 	"strings"
 
 	"github.com/ledongthuc/pdf"
@@ -31,6 +32,8 @@ func Extract(r io.Reader, mimeType string) (string, error) {
 		return extractDocx(data)
 	case mimePptx:
 		return extractPptx(data)
+	case mimeZip, "application/x-zip-compressed":
+		return extractZip(data)
 	default:
 		return "", ErrUnsupportedFormat
 	}
@@ -124,6 +127,109 @@ func extractXMLText(r io.Reader, sb *strings.Builder) error {
 		}
 	}
 	return nil
+}
+
+// extractZip opens a zip archive and concatenates the text extracted from each
+// supported entry. Unsupported entries (images, binaries) are ignored. Macros
+// and embedded objects are never executed.
+func extractZip(data []byte) (string, error) {
+	return extractZipDepth(data, 0)
+}
+
+func extractZipDepth(data []byte, depth int) (string, error) {
+	if depth >= maxZipDepth {
+		return "", ErrZipTooDeep
+	}
+
+	zr, err := zip.NewReader(bytes.NewReader(data), int64(len(data)))
+	if err != nil {
+		return "", fmt.Errorf("opening zip: %w", err)
+	}
+
+	if len(zr.File) > maxZipEntries {
+		return "", ErrZipTooManyEntries
+	}
+
+	var sb strings.Builder
+	var totalExpanded int64
+
+	for _, f := range zr.File {
+		if isUnsafeZipPath(f.Name) {
+			continue
+		}
+		if f.FileInfo().IsDir() {
+			continue
+		}
+
+		totalExpanded += int64(f.UncompressedSize64)
+		if totalExpanded > maxFileBytes {
+			return "", ErrZipExpandedTooLarge
+		}
+
+		mime := mimeFromFilename(f.Name)
+		if mime == "" {
+			continue
+		}
+
+		rc, err := f.Open()
+		if err != nil {
+			return "", fmt.Errorf("opening %s: %w", f.Name, err)
+		}
+
+		var text string
+		if normalizeMIME(mime) == mimeZip {
+			inner, readErr := io.ReadAll(io.LimitReader(rc, maxFileBytes))
+			rc.Close()
+			if readErr != nil {
+				return "", fmt.Errorf("reading %s: %w", f.Name, readErr)
+			}
+			text, err = extractZipDepth(inner, depth+1)
+		} else {
+			text, err = Extract(rc, mime)
+			rc.Close()
+		}
+		if err != nil {
+			return "", fmt.Errorf("extracting %s: %w", f.Name, err)
+		}
+
+		if sb.Len() > 0 {
+			sb.WriteRune('\n')
+		}
+		sb.WriteString(text)
+	}
+
+	return sb.String(), nil
+}
+
+// mimeFromFilename maps a file extension to the MIME type handled by Extract.
+// It returns "" for extensions that are not in the allowlist.
+func mimeFromFilename(name string) string {
+	switch strings.ToLower(path.Ext(name)) {
+	case ".pdf":
+		return "application/pdf"
+	case ".docx":
+		return mimeDocx
+	case ".pptx":
+		return mimePptx
+	case ".csv":
+		return "text/csv"
+	case ".txt", ".text", ".log", ".md":
+		return "text/plain"
+	case ".zip":
+		return mimeZip
+	default:
+		return ""
+	}
+}
+
+// isUnsafeZipPath reports whether an entry path escapes the extraction root via
+// absolute paths or ".." traversal.
+func isUnsafeZipPath(name string) bool {
+	if path.IsAbs(name) {
+		return true
+	}
+	clean := path.Clean(name)
+	return clean == ".." || strings.HasPrefix(clean, "../")
 }
 
 // extractPDF reads all text content from a textual PDF.

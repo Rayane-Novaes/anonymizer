@@ -31,15 +31,24 @@ func maxRequestBodyBytes() int64 {
 const (
 	mimeDocx = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
 	mimePptx = "application/vnd.openxmlformats-officedocument.presentationml.presentation"
+	mimeZip  = "application/zip"
+)
+
+// Zip archive limits, applied when extracting entries for analysis.
+const (
+	maxZipEntries = 100 // maximum number of entries in a zip
+	maxZipDepth   = 3   // maximum zip-inside-zip nesting depth
 )
 
 // allowedMIMETypes is the explicit allowlist of accepted MIME types.
 var allowedMIMETypes = map[string]bool{
-	"text/plain":      true,
-	"text/csv":        true,
-	"application/pdf": true,
-	mimeDocx:          true,
-	mimePptx:          true,
+	"text/plain":                 true,
+	"text/csv":                   true,
+	"application/pdf":            true,
+	mimeDocx:                     true,
+	mimePptx:                     true,
+	mimeZip:                      true,
+	"application/x-zip-compressed": true,
 }
 
 // normalizeMIME strips parameters such as "; charset=utf-8".
