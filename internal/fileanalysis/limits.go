@@ -1,10 +1,14 @@
 package fileanalysis
 
-import "strings"
+import (
+	"strings"
+
+	"github.com/Prosus-Cyber-Xchange/anonymizer/internal/fileanalysis/extraction"
+)
 
 // DefaultMaxFileBytes is the fallback maximum content size accepted for analysis
 // when the server does not configure a limit — 50 MiB.
-const DefaultMaxFileBytes int64 = 50 * 1024 * 1024
+const DefaultMaxFileBytes = extraction.DefaultMaxBytes
 
 // maxRequestOverhead accounts for base64 inflation (4/3) plus a JSON margin, so
 // a payload of maxFileBytes decoded bytes still fits in the request body budget.
@@ -18,6 +22,7 @@ var maxFileBytes int64 = DefaultMaxFileBytes
 func SetMaxFileBytes(n int64) {
 	if n > 0 {
 		maxFileBytes = n
+		extraction.Default.SetMaxBytes(n)
 	}
 }
 
@@ -27,27 +32,14 @@ func maxRequestBodyBytes() int64 {
 	return maxFileBytes*4/3 + maxRequestOverhead
 }
 
-// MIME types for Office Open XML formats.
-const (
-	mimeDocx = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
-	mimePptx = "application/vnd.openxmlformats-officedocument.presentationml.presentation"
-	mimeZip  = "application/zip"
-)
-
-// Zip archive limits, applied when extracting entries for analysis.
-const (
-	maxZipEntries = 100 // maximum number of entries in a zip
-	maxZipDepth   = 3   // maximum zip-inside-zip nesting depth
-)
-
 // allowedMIMETypes is the explicit allowlist of accepted MIME types.
 var allowedMIMETypes = map[string]struct{}{
 	"text/plain":                   {},
 	"text/csv":                     {},
 	"application/pdf":              {},
-	mimeDocx:                       {},
-	mimePptx:                       {},
-	mimeZip:                        {},
+	extraction.MimeDocx:            {},
+	extraction.MimePptx:            {},
+	extraction.MimeZip:             {},
 	"application/x-zip-compressed": {},
 }
 
