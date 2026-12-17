@@ -13,33 +13,75 @@ import (
 	"github.com/ledongthuc/pdf"
 )
 
-// Extract converts supported document formats into plain text.
-// Only formats in the explicit allowlist are accepted.
-func Extract(r io.Reader, mimeType string) (string, error) {
+// FileExtractor extracts plain text from a single document format.
+type FileExtractor interface {
+	Extract(data []byte) (string, error)
+}
+
+// MimeExtractor routes extraction to the extractor registered for a MIME type.
+type MimeExtractor struct {
+	extractors map[string]FileExtractor
+}
+
+// NewMimeExtractor returns an empty MIME extractor registry.
+func NewMimeExtractor() *MimeExtractor {
+	return &MimeExtractor{extractors: make(map[string]FileExtractor)}
+}
+
+// Register associates an extractor with a MIME type. Registering a MIME type
+// that is already mapped replaces the previous extractor.
+func (m *MimeExtractor) Register(mimeType string, e FileExtractor) {
+	m.extractors[normalizeMIME(mimeType)] = e
+}
+
+// Extract reads the document, normalizes the MIME type, and routes to the
+// registered extractor. It returns ErrUnsupportedFormat when no extractor is
+// registered for the MIME type.
+func (m *MimeExtractor) Extract(r io.Reader, mimeType string) (string, error) {
 	data, err := io.ReadAll(io.LimitReader(r, maxFileBytes))
 	if err != nil {
 		return "", fmt.Errorf("reading file: %w", err)
 	}
 
-	switch normalizeMIME(mimeType) {
-	case "text/plain":
-		return string(data), nil
-	case "text/csv":
-		return extractCSV(data)
-	case "application/pdf":
-		return extractPDF(data)
-	case mimeDocx:
-		return extractDocx(data)
-	case mimePptx:
-		return extractPptx(data)
-	case mimeZip, "application/x-zip-compressed":
-		return extractZip(data)
-	default:
+	extractor, ok := m.extractors[normalizeMIME(mimeType)]
+	if !ok {
 		return "", ErrUnsupportedFormat
 	}
+	return extractor.Extract(data)
 }
 
-func extractCSV(data []byte) (string, error) {
+// defaultMimeExtractor is the registry preloaded with the built-in extractors.
+var defaultMimeExtractor = func() *MimeExtractor {
+	m := NewMimeExtractor()
+	z := &zipExtractor{registry: m}
+	m.Register("text/plain", textExtractor{})
+	m.Register("text/csv", csvExtractor{})
+	m.Register("application/pdf", pdfExtractor{})
+	m.Register(mimeDocx, docxExtractor{})
+	m.Register(mimePptx, pptxExtractor{})
+	m.Register(mimeZip, z)
+	m.Register("application/x-zip-compressed", z)
+	return m
+}()
+
+// Extract converts supported document formats into plain text using the
+// default MIME extractor registry.
+// Only formats in the explicit allowlist are accepted.
+func Extract(r io.Reader, mimeType string) (string, error) {
+	return defaultMimeExtractor.Extract(r, mimeType)
+}
+
+// textExtractor handles raw text documents.
+type textExtractor struct{}
+
+func (textExtractor) Extract(data []byte) (string, error) {
+	return string(data), nil
+}
+
+// csvExtractor flattens CSV records into space-separated lines.
+type csvExtractor struct{}
+
+func (csvExtractor) Extract(data []byte) (string, error) {
 	r := csv.NewReader(bytes.NewReader(data))
 	r.FieldsPerRecord = -1
 	records, err := r.ReadAll()
@@ -54,16 +96,47 @@ func extractCSV(data []byte) (string, error) {
 	return sb.String(), nil
 }
 
-// extractDocx reads text from word/document.xml inside a DOCX archive.
+// pdfExtractor reads all text content from a textual PDF.
+type pdfExtractor struct{}
+
+// Extract returns the plain text of a textual PDF.
+// Scanned PDFs (image-only) will return an empty string without error.
+func (pdfExtractor) Extract(data []byte) (string, error) {
+	reader, err := pdf.NewReader(bytes.NewReader(data), int64(len(data)))
+	if err != nil {
+		return "", fmt.Errorf("opening PDF: %w", err)
+	}
+
+	var sb strings.Builder
+	for i := 1; i <= reader.NumPage(); i++ {
+		page := reader.Page(i)
+		if page.V.IsNull() {
+			continue
+		}
+		text, err := page.GetPlainText(nil)
+		if err != nil {
+			return "", fmt.Errorf("extracting text from page %d: %w", i, err)
+		}
+		sb.WriteString(text)
+	}
+	return sb.String(), nil
+}
+
+// docxExtractor reads text from word/document.xml inside a DOCX archive.
+type docxExtractor struct{}
+
+// Extract reads text from a DOCX archive.
 // Macros and embedded objects are ignored — only text runs are extracted.
-func extractDocx(data []byte) (string, error) {
+func (docxExtractor) Extract(data []byte) (string, error) {
 	return xmlTextFromZipEntry(data, func(name string) bool {
 		return name == "word/document.xml"
 	})
 }
 
-// extractPptx reads text from every slide XML inside a PPTX archive.
-func extractPptx(data []byte) (string, error) {
+// pptxExtractor reads text from every slide XML inside a PPTX archive.
+type pptxExtractor struct{}
+
+func (pptxExtractor) Extract(data []byte) (string, error) {
 	return xmlTextFromZipEntry(data, func(name string) bool {
 		return strings.HasPrefix(name, "ppt/slides/slide") &&
 			strings.HasSuffix(name, ".xml")
@@ -129,14 +202,19 @@ func extractXMLText(r io.Reader, sb *strings.Builder) error {
 	return nil
 }
 
-// extractZip opens a zip archive and concatenates the text extracted from each
-// supported entry. Unsupported entries (images, binaries) are ignored. Macros
-// and embedded objects are never executed.
-func extractZip(data []byte) (string, error) {
-	return extractZipDepth(data, 0)
+// zipExtractor extracts text from supported entries inside a ZIP archive.
+type zipExtractor struct {
+	registry *MimeExtractor
 }
 
-func extractZipDepth(data []byte, depth int) (string, error) {
+// Extract opens a zip archive and concatenates the text extracted from each
+// supported entry. Unsupported entries (images, binaries) are ignored. Macros
+// and embedded objects are never executed.
+func (z *zipExtractor) Extract(data []byte) (string, error) {
+	return z.extractZipDepth(data, 0)
+}
+
+func (z *zipExtractor) extractZipDepth(data []byte, depth int) (string, error) {
 	if depth >= maxZipDepth {
 		return "", ErrZipTooDeep
 	}
@@ -183,9 +261,9 @@ func extractZipDepth(data []byte, depth int) (string, error) {
 			if readErr != nil {
 				return "", fmt.Errorf("reading %s: %w", f.Name, readErr)
 			}
-			text, err = extractZipDepth(inner, depth+1)
+			text, err = z.extractZipDepth(inner, depth+1)
 		} else {
-			text, err = Extract(rc, mime)
+			text, err = z.registry.Extract(rc, mime)
 			rc.Close()
 		}
 		if err != nil {
@@ -230,27 +308,4 @@ func isUnsafeZipPath(name string) bool {
 	}
 	clean := path.Clean(name)
 	return clean == ".." || strings.HasPrefix(clean, "../")
-}
-
-// extractPDF reads all text content from a textual PDF.
-// Scanned PDFs (image-only) will return an empty string without error.
-func extractPDF(data []byte) (string, error) {
-	reader, err := pdf.NewReader(bytes.NewReader(data), int64(len(data)))
-	if err != nil {
-		return "", fmt.Errorf("opening PDF: %w", err)
-	}
-
-	var sb strings.Builder
-	for i := 1; i <= reader.NumPage(); i++ {
-		page := reader.Page(i)
-		if page.V.IsNull() {
-			continue
-		}
-		text, err := page.GetPlainText(nil)
-		if err != nil {
-			return "", fmt.Errorf("extracting text from page %d: %w", i, err)
-		}
-		sb.WriteString(text)
-	}
-	return sb.String(), nil
 }
