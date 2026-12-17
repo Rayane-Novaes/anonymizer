@@ -41,14 +41,14 @@ const (
 )
 
 // allowedMIMETypes is the explicit allowlist of accepted MIME types.
-var allowedMIMETypes = map[string]bool{
-	"text/plain":                 true,
-	"text/csv":                   true,
-	"application/pdf":            true,
-	mimeDocx:                     true,
-	mimePptx:                     true,
-	mimeZip:                      true,
-	"application/x-zip-compressed": true,
+var allowedMIMETypes = map[string]struct{}{
+	"text/plain":                   {},
+	"text/csv":                     {},
+	"application/pdf":              {},
+	mimeDocx:                       {},
+	mimePptx:                       {},
+	mimeZip:                        {},
+	"application/x-zip-compressed": {},
 }
 
 // normalizeMIME strips parameters such as "; charset=utf-8".

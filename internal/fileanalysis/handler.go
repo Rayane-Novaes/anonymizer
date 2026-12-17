@@ -93,7 +93,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if !allowedMIMETypes[normalizeMIME(req.MIMEType)] {
+	if _, ok := allowedMIMETypes[normalizeMIME(req.MIMEType)]; !ok {
 		respondError(w, http.StatusUnprocessableEntity, "UNSUPPORTED_FORMAT",
 			fmt.Sprintf("mime type %q is not supported", req.MIMEType))
 		return
