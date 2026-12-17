@@ -61,8 +61,8 @@ type Handler struct {
 }
 
 // NewHandler creates a file analysis handler that detects PII in documents.
-func NewHandler(svc *privacy.Service, globalExceptions []privacy.ExceptionSettings, logger *slog.Logger) *Handler {
-	return &Handler{
+func NewHandler(svc *privacy.Service, globalExceptions []privacy.ExceptionSettings, logger *slog.Logger) Handler {
+	return Handler{
 		privacyService:   svc,
 		globalExceptions: globalExceptions,
 		logger:           logger,
@@ -71,7 +71,7 @@ func NewHandler(svc *privacy.Service, globalExceptions []privacy.ExceptionSettin
 
 // ServeHTTP extracts the text content of the uploaded document and reports
 // which entities were detected. It never returns anonymized content.
-func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+func (h Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	span, ctx := monitoring.StartSpan(r.Context(), "file_analysis_request")
 	defer span.Finish()
 
