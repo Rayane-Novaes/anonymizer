@@ -1,4 +1,4 @@
-package fileanalysis
+package handler
 
 import (
 	"encoding/base64"

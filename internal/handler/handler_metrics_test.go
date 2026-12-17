@@ -22,7 +22,7 @@ func TestNewHandlerWithMetrics(t *testing.T) {
 		byteAnalyzer := newTestByteAnalyzer(t, logger)
 		privacyService := privacy.NewService(byteAnalyzer, logger)
 
-		h := handler.NewHandler(handler.HandlerConfig{
+		h := handler.NewAnonymizeHandler(handler.AnonymizeHandlerConfig{
 			Logger:         logger,
 			PrivacyService: privacyService,
 			MaxBatchSize:   maxBatchSize,
@@ -38,7 +38,7 @@ func TestNewHandlerWithMetrics(t *testing.T) {
 		byteAnalyzer := newTestByteAnalyzer(t, logger)
 		privacyService := privacy.NewService(byteAnalyzer, logger)
 
-		h := handler.NewHandler(handler.HandlerConfig{
+		h := handler.NewAnonymizeHandler(handler.AnonymizeHandlerConfig{
 			Logger:         logger,
 			PrivacyService: privacyService,
 			MaxBatchSize:   maxBatchSize,

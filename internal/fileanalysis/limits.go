@@ -43,8 +43,20 @@ var allowedMIMETypes = map[string]struct{}{
 	"application/x-zip-compressed": {},
 }
 
-// normalizeMIME strips parameters such as "; charset=utf-8".
-func normalizeMIME(mimeType string) string {
+// NormalizeMIME strips parameters such as "; charset=utf-8".
+func NormalizeMIME(mimeType string) string {
 	base, _, _ := strings.Cut(mimeType, ";")
 	return strings.TrimSpace(base)
+}
+
+// IsSupportedMIME reports whether mimeType is in the allowlist.
+func IsSupportedMIME(mimeType string) bool {
+	_, ok := allowedMIMETypes[NormalizeMIME(mimeType)]
+	return ok
+}
+
+// MaxRequestBodyBytes returns the HTTP body budget that accommodates a
+// base64-encoded payload up to the configured content limit plus JSON overhead.
+func MaxRequestBodyBytes() int64 {
+	return maxRequestBodyBytes()
 }

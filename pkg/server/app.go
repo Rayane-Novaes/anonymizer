@@ -172,7 +172,7 @@ func (a *AnonymizerServer) Handler() http.Handler {
 		w.WriteHeader(http.StatusOK)
 	})
 
-	cfg := handler.HandlerConfig{
+	cfg := handler.AnonymizeHandlerConfig{
 		Logger:           a.logger,
 		PrivacyService:   a.privacyService,
 		MaxBatchSize:     a.envConfig.MaxBatchSize,
@@ -181,15 +181,15 @@ func (a *AnonymizerServer) Handler() http.Handler {
 	if a.metricsScope != nil && a.metricsScope != tally.NoopScope {
 		cfg.Metrics = handler.NewPrivacyMetrics(a.metricsScope)
 	}
-	h := handler.NewHandler(cfg)
+	h := handler.NewAnonymizeHandler(cfg)
 
 	fileanalysis.SetMaxFileBytes(a.envConfig.MaxFileBytes)
-	fileHandler := fileanalysis.NewHandler(a.privacyService, a.globalExceptions, a.logger)
+	analyzeHandler := handler.NewAnalyzeHandler(a.privacyService, a.globalExceptions, a.logger)
 
 	router.Route("/api/v1", func(r chi.Router) {
 		r.Post("/anonymize", h.Anonymize)
 		r.Post("/anonymize/batch", h.AnonymizeBatch)
-		r.Post("/files/analyze", fileHandler.ServeHTTP)
+		r.Post("/files/analyze", analyzeHandler.Analyze)
 	})
 
 	return router

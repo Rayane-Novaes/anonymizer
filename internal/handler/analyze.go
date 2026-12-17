@@ -1,4 +1,4 @@
-package fileanalysis
+package handler
 
 import (
 	"bytes"
@@ -13,6 +13,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/Prosus-Cyber-Xchange/anonymizer/internal/fileanalysis"
 	"github.com/Prosus-Cyber-Xchange/anonymizer/internal/monitoring"
 	"github.com/Prosus-Cyber-Xchange/anonymizer/pkg/config"
 	"github.com/Prosus-Cyber-Xchange/anonymizer/pkg/privacy"
@@ -26,7 +27,7 @@ const (
 	contentEncodingBase64 = "base64"
 )
 
-// AnalyzeRequest is the JSON body for POST /api/v1/files/analyze.
+// AnalyzeRequest is the JSON body for POST /api/v1/analyze.
 // Content holds the raw file bytes as a UTF-8 string, or base64 when
 // ContentEncoding is "base64" (required for binary formats like PDF).
 type AnalyzeRequest struct {
@@ -37,7 +38,7 @@ type AnalyzeRequest struct {
 	Entities        []privacy.EntitySettings `json:"entities"`
 }
 
-// AnalyzeResponse is returned by POST /api/v1/files/analyze.
+// AnalyzeResponse is returned by POST /api/v1/analyze.
 // It reports the entities detected in the file; it does not return the
 // anonymized content.
 type AnalyzeResponse struct {
@@ -48,35 +49,30 @@ type AnalyzeResponse struct {
 	MIMEType         string   `json:"mime_type"`
 }
 
-type errorResponse struct {
-	Code  string `json:"code"`
-	Error string `json:"error"`
-}
-
-// Handler implements POST /api/v1/files/analyze.
-type Handler struct {
+// AnalyzeHandler implements POST /api/v1/analyze.
+type AnalyzeHandler struct {
 	privacyService   *privacy.Service
 	globalExceptions []privacy.ExceptionSettings
 	logger           *slog.Logger
 }
 
-// NewHandler creates a file analysis handler that detects PII in documents.
-func NewHandler(svc *privacy.Service, globalExceptions []privacy.ExceptionSettings, logger *slog.Logger) Handler {
-	return Handler{
+// NewAnalyzeHandler creates a file analysis handler that detects PII in documents.
+func NewAnalyzeHandler(svc *privacy.Service, globalExceptions []privacy.ExceptionSettings, logger *slog.Logger) AnalyzeHandler {
+	return AnalyzeHandler{
 		privacyService:   svc,
 		globalExceptions: globalExceptions,
 		logger:           logger,
 	}
 }
 
-// ServeHTTP extracts the text content of the uploaded document and reports
+// Analyze extracts the text content of the uploaded document and reports
 // which entities were detected. It never returns anonymized content.
-func (h Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+func (h AnalyzeHandler) Analyze(w http.ResponseWriter, r *http.Request) {
 	span, ctx := monitoring.StartSpan(r.Context(), "file_analysis_request")
 	defer span.Finish()
 
 	var req AnalyzeRequest
-	if err := json.NewDecoder(io.LimitReader(r.Body, maxRequestBodyBytes())).Decode(&req); err != nil {
+	if err := json.NewDecoder(io.LimitReader(r.Body, fileanalysis.MaxRequestBodyBytes())).Decode(&req); err != nil {
 		h.logger.WarnContext(ctx, "Failed to decode request body", slog.String("error", err.Error()))
 		respondError(w, http.StatusBadRequest, "INVALID_REQUEST", "request body is not valid JSON")
 		return
@@ -93,7 +89,7 @@ func (h Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if _, ok := allowedMIMETypes[normalizeMIME(req.MIMEType)]; !ok {
+	if !fileanalysis.IsSupportedMIME(req.MIMEType) {
 		respondError(w, http.StatusUnprocessableEntity, "UNSUPPORTED_FORMAT",
 			fmt.Sprintf("mime type %q is not supported", req.MIMEType))
 		return
@@ -118,9 +114,9 @@ func (h Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Extract is called only after the MIME allowlist check, so ErrUnsupportedFormat
-	// cannot occur here and does not need a separate guard.
-	text, err := Extract(bytes.NewReader(content), req.MIMEType)
+	// Extract is called only after the MIME allowlist check, so
+	// fileanalysis.ErrUnsupportedFormat cannot occur here.
+	text, err := fileanalysis.Extract(bytes.NewReader(content), req.MIMEType)
 	if err != nil {
 		h.logger.ErrorContext(ctx, "Failed to extract text from file", slog.String("error", err.Error()))
 		monitoring.SetError(span, err)
@@ -161,7 +157,7 @@ func (h Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		DetectedEntities: detected,
 		PIIEntities:      detected,
 		ContentSHA256:    contentHash,
-		MIMEType:         normalizeMIME(req.MIMEType),
+		MIMEType:         fileanalysis.NormalizeMIME(req.MIMEType),
 	})
 }
 
@@ -191,16 +187,4 @@ func toSortedEntityNames(entities []pattern.Entity) []string {
 	}
 	sort.Strings(names)
 	return names
-}
-
-func respondJSON(w http.ResponseWriter, statusCode int, body any) {
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(statusCode)
-	json.NewEncoder(w).Encode(body)
-}
-
-func respondError(w http.ResponseWriter, statusCode int, code string, message string) {
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(statusCode)
-	json.NewEncoder(w).Encode(errorResponse{Code: code, Error: message})
 }

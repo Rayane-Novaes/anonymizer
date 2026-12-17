@@ -1,12 +1,12 @@
 package handler
 
 import (
+	"encoding/json"
+	"fmt"
 	"github.com/Prosus-Cyber-Xchange/anonymizer/internal/monitoring"
 	"github.com/Prosus-Cyber-Xchange/anonymizer/pkg/config"
 	contextpkg "github.com/Prosus-Cyber-Xchange/anonymizer/pkg/context"
 	"github.com/Prosus-Cyber-Xchange/anonymizer/pkg/privacy"
-	"encoding/json"
-	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
@@ -19,8 +19,8 @@ import (
 	"github.com/uber-go/tally/v4"
 )
 
-// HandlerConfig holds the configuration for creating a Handler.
-type HandlerConfig struct {
+// AnonymizeHandlerConfig holds the configuration for creating an AnonymizeHandler.
+type AnonymizeHandlerConfig struct {
 	Logger           *slog.Logger
 	PrivacyService   *privacy.Service
 	MaxBatchSize     int
@@ -29,7 +29,7 @@ type HandlerConfig struct {
 }
 
 // Handler handles HTTP requests for the anonymizer API
-type Handler struct {
+type AnonymizeHandler struct {
 	logger           *slog.Logger
 	privacyService   *privacy.Service
 	bufferPool       *BufferPool
@@ -38,13 +38,13 @@ type Handler struct {
 	globalExceptions []privacy.ExceptionSettings
 }
 
-// NewHandler creates a new API handler from the given configuration.
+// NewAnonymizeHandler creates a new API handler from the given configuration.
 // If Metrics is zero-valued, a noop metrics scope is used.
-func NewHandler(cfg HandlerConfig) *Handler {
+func NewAnonymizeHandler(cfg AnonymizeHandlerConfig) *AnonymizeHandler {
 	if cfg.Metrics.scope == nil {
 		cfg.Metrics = PrivacyMetrics{scope: tally.NoopScope}
 	}
-	return &Handler{
+	return &AnonymizeHandler{
 		logger:           cfg.Logger,
 		privacyService:   cfg.PrivacyService,
 		bufferPool:       NewBufferPool(),
@@ -86,7 +86,7 @@ type anonymizeResponse struct {
 }
 
 // Anonymize dispatches to appropriate handler based on Content-Type
-func (h *Handler) Anonymize(w http.ResponseWriter, r *http.Request) {
+func (h *AnonymizeHandler) Anonymize(w http.ResponseWriter, r *http.Request) {
 	contentType := r.Header.Get("Content-Type")
 	// Normalize: strip parameters (e.g., "text/plain; charset=utf-8" → "text/plain")
 	if idx := strings.Index(contentType, ";"); idx != -1 {
@@ -106,7 +106,7 @@ func (h *Handler) Anonymize(w http.ResponseWriter, r *http.Request) {
 }
 
 // anonymizeJSON handles POST /api/v1/anonymize requests with JSON content and inline privacy settings
-func (h *Handler) anonymizeJSON(w http.ResponseWriter, r *http.Request) {
+func (h *AnonymizeHandler) anonymizeJSON(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 
 	span, ctx := monitoring.StartSpan(ctx, "anonymize_json_request")
@@ -164,7 +164,7 @@ func (h *Handler) anonymizeJSON(w http.ResponseWriter, r *http.Request) {
 }
 
 // anonymizeTextPlain handles POST /api/v1/anonymize requests with text/plain content
-func (h *Handler) anonymizeTextPlain(w http.ResponseWriter, r *http.Request) {
+func (h *AnonymizeHandler) anonymizeTextPlain(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 
 	span, ctx := monitoring.StartSpan(ctx, "anonymize_textplain_request")
@@ -254,7 +254,7 @@ func entitySliceToStrings(entities []pattern.Entity) []string {
 }
 
 // AnonymizeBatch handles POST /api/v1/anonymize/batch requests
-func (h *Handler) AnonymizeBatch(w http.ResponseWriter, r *http.Request) {
+func (h *AnonymizeHandler) AnonymizeBatch(w http.ResponseWriter, r *http.Request) {
 	// Check content type - batch endpoint only accepts application/json
 	contentType := r.Header.Get("Content-Type")
 	if idx := strings.Index(contentType, ";"); idx != -1 {
