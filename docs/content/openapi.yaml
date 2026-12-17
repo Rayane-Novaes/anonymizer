@@ -211,13 +211,17 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
 
-  /api/v1/files/analyze:
+  /api/v1/analyze:
     post:
       summary: Detect PII inside a document
       operationId: analyzeFile
       description: |
         Extracts the text content of a document and reports the PII entities found.
         It does not anonymize the content and never returns the file content.
+
+        Content negotiation: send `application/json` with the document inline
+        (raw UTF-8 or base64), or send the file bytes directly with any other
+        `Content-Type` and configure rules via the `X-Anonymize-*` headers.
       requestBody:
         required: true
         content:
@@ -247,6 +251,38 @@ paths:
                     - name: CPF_NUMBER
                       redaction:
                         replacement: "<CPF_REDACTED>"
+          text/plain:
+            schema:
+              type: string
+              format: binary
+              description: Raw file bytes (the Content-Type is used as the document MIME type)
+        headers:
+          X-Anonymize-Entities:
+            schema:
+              type: string
+            description: Comma-separated entity names (required for raw content)
+            example: "EMAIL,CPF_NUMBER"
+          X-Anonymize-Strategy:
+            schema:
+              type: string
+              enum: [redact, mask]
+              default: redact
+            description: Anonymization strategy for raw content
+          X-Anonymize-Placeholder:
+            schema:
+              type: string
+              default: "<REDACTED>"
+            description: Replacement string for redaction
+          X-Anonymize-Mask-Char:
+            schema:
+              type: string
+              default: "*"
+            description: Masking character
+          X-Anonymize-Mask-Length:
+            schema:
+              type: integer
+              default: 4
+            description: Number of characters to mask
       responses:
         "200":
           description: Document analyzed successfully

@@ -27,7 +27,7 @@ func (d *HTTPDriver) AnonymizeBatch(ctx context.Context, body string, headers ma
 }
 
 func (d *HTTPDriver) AnalyzeFile(ctx context.Context, body string, headers map[string][]string) (specifications.Response, error) {
-	return d.do(ctx, http.MethodPost, "/api/v1/files/analyze", body, headers)
+	return d.do(ctx, http.MethodPost, "/api/v1/analyze", body, headers)
 }
 
 func (d *HTTPDriver) Health(ctx context.Context) (specifications.Response, error) {

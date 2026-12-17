@@ -40,8 +40,9 @@ graph TD
 | Package | Responsibility | Public API |
 |---------|---------------|------------|
 | `pkg/server/` | Application builder, functional options, plugin registration, HTTP handler assembly | `AnonymizerServer`, `Option`, `WithPlugin`, `WithLogger`, `WithByteAnalyzer`, `CoreServices`, `MiddlewareRegistrar` |
-| `internal/handler/` | HTTP handlers, content-type dispatch, JSON/text-plain parsing, error responses, buffer pooling | (internal) |
-| `internal/fileanalysis/` | File analysis endpoint — document text extraction (TXT, CSV, PDF, DOCX, PPTX) and PII detection | `Handler`, `NewHandler`, `Extract` |
+| `internal/handler/` | HTTP handlers, content-type dispatch, JSON/text-plain parsing, error responses, buffer pooling | (internal) — includes `AnalyzeHandler` for file analysis |
+| `internal/fileanalysis/` | Document text extraction (TXT, CSV, PDF, DOCX, PPTX, ZIP), MIME allowlist, size limits | `Extract`, `IsSupportedMIME`, `SetMaxFileBytes` |
+| `internal/fileanalysis/extraction/` | Per-format extractors behind the `FileExtractor` interface and `MimeExtractor` registry | `FileExtractor`, `MimeExtractor`, `Default` |
 | `internal/monitoring/` | OpenTelemetry tracing, Prometheus metrics registry | (internal) |
 | `pkg/privacy/` | Core anonymization service, rule builder, privacy settings types | `Service`, `RuleBuilder`, `PrivacySettings`, `EntitySettings`, `RedactionSettings`, `MaskSettings` |
 | `pkg/config/` | Environment variable loading, settings validation | `EnvConfig`, `ServerConfig`, `ValidatePrivacyConfig` |

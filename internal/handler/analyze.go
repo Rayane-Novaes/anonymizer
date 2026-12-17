@@ -2,6 +2,7 @@ package handler
 
 import (
 	"bytes"
+	"context"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
@@ -18,6 +19,7 @@ import (
 	"github.com/Prosus-Cyber-Xchange/anonymizer/pkg/config"
 	"github.com/Prosus-Cyber-Xchange/anonymizer/pkg/privacy"
 
+	"github.com/Prosus-Cyber-Xchange/leakspok/analyzer"
 	"github.com/Prosus-Cyber-Xchange/leakspok/pattern"
 )
 
@@ -65,9 +67,27 @@ func NewAnalyzeHandler(svc *privacy.Service, globalExceptions []privacy.Exceptio
 	}
 }
 
-// Analyze extracts the text content of the uploaded document and reports
-// which entities were detected. It never returns anonymized content.
+// Analyze dispatches to the JSON or raw handler based on Content-Type.
+// JSON requests carry the document and entities inline; raw requests send the
+// file bytes directly and configure rules via the X-Anonymize-* headers.
 func (h AnalyzeHandler) Analyze(w http.ResponseWriter, r *http.Request) {
+	contentType := r.Header.Get("Content-Type")
+	if idx := strings.Index(contentType, ";"); idx != -1 {
+		contentType = strings.TrimSpace(contentType[:idx])
+	}
+	contentType = strings.ToLower(contentType)
+
+	switch contentType {
+	case "application/json", "":
+		h.analyzeJSON(w, r)
+	default:
+		h.analyzeRaw(w, r, contentType)
+	}
+}
+
+// analyzeJSON handles POST /api/v1/analyze with a JSON body carrying the
+// document content (raw UTF-8 or base64) and inline entity settings.
+func (h AnalyzeHandler) analyzeJSON(w http.ResponseWriter, r *http.Request) {
 	span, ctx := monitoring.StartSpan(r.Context(), "file_analysis_request")
 	defer span.Finish()
 
@@ -102,8 +122,8 @@ func (h AnalyzeHandler) Analyze(w http.ResponseWriter, r *http.Request) {
 	}
 	monitoring.SetTag(span, "file_analysis.content_size", len(content))
 
-	// Compute hash once; validate if declared, always include in response.
-	// The hash is computed over the original (decoded) bytes.
+	// Compute the hash once: validate it if declared, and include it in the
+	// response. The hash is computed over the original (decoded) bytes.
 	sum := sha256.Sum256(content)
 	contentHash := hex.EncodeToString(sum[:])
 
@@ -111,16 +131,6 @@ func (h AnalyzeHandler) Analyze(w http.ResponseWriter, r *http.Request) {
 		h.logger.WarnContext(ctx, "Hash mismatch", slog.String("declared", req.SHA256))
 		monitoring.SetTag(span, "file_analysis.hash_mismatch", true)
 		respondError(w, http.StatusBadRequest, "HASH_MISMATCH", "declared sha256 does not match content")
-		return
-	}
-
-	// Extract is called only after the MIME allowlist check, so
-	// fileanalysis.ErrUnsupportedFormat cannot occur here.
-	text, err := fileanalysis.Extract(bytes.NewReader(content), req.MIMEType)
-	if err != nil {
-		h.logger.ErrorContext(ctx, "Failed to extract text from file", slog.String("error", err.Error()))
-		monitoring.SetError(span, err)
-		respondError(w, http.StatusInternalServerError, "EXTRACTION_FAILED", "failed to extract text from file")
 		return
 	}
 
@@ -137,6 +147,84 @@ func (h AnalyzeHandler) Analyze(w http.ResponseWriter, r *http.Request) {
 		h.logger.ErrorContext(ctx, "Failed to build rules from settings", slog.String("error", err.Error()))
 		monitoring.SetError(span, err)
 		respondError(w, http.StatusBadRequest, "INVALID_SETTINGS", err.Error())
+		return
+	}
+
+	h.analyzeContent(w, ctx, span, content, req.MIMEType, rules, contentHash)
+}
+
+// analyzeRaw handles POST /api/v1/analyze with a raw body. The Content-Type is
+// used as the document MIME type and the X-Anonymize-* headers configure the
+// entity rules, mirroring the /anonymize text/plain contract.
+func (h AnalyzeHandler) analyzeRaw(w http.ResponseWriter, r *http.Request, mimeType string) {
+	span, ctx := monitoring.StartSpan(r.Context(), "file_analysis_request")
+	defer span.Finish()
+
+	if mimeType == "" {
+		respondError(w, http.StatusBadRequest, "INVALID_REQUEST", "content-type header is required")
+		return
+	}
+
+	if !fileanalysis.IsSupportedMIME(mimeType) {
+		respondError(w, http.StatusUnprocessableEntity, "UNSUPPORTED_FORMAT",
+			fmt.Sprintf("mime type %q is not supported", mimeType))
+		return
+	}
+
+	headerMap := map[string]string{
+		HeaderEntities:    r.Header.Get(HeaderEntities),
+		HeaderStrategy:    r.Header.Get(HeaderStrategy),
+		HeaderPlaceholder: r.Header.Get(HeaderPlaceholder),
+		HeaderMaskChar:    r.Header.Get(HeaderMaskChar),
+		HeaderMaskLength:  r.Header.Get(HeaderMaskLength),
+	}
+
+	if strings.TrimSpace(headerMap[HeaderEntities]) == "" {
+		respondError(w, http.StatusBadRequest, "INVALID_HEADERS",
+			HeaderEntities+" header is required when analyzing raw content")
+		return
+	}
+
+	settings, err := parseAnonymizeHeaders(headerMap)
+	if err != nil {
+		respondError(w, http.StatusBadRequest, "INVALID_HEADERS", err.Error())
+		return
+	}
+	if err := config.ValidatePrivacyConfig(settings); err != nil {
+		respondError(w, http.StatusBadRequest, "INVALID_SETTINGS", err.Error())
+		return
+	}
+
+	rules, err := privacy.NewRuleBuilder(settings, privacy.WithGlobalExceptions(h.globalExceptions)).Build()
+	if err != nil {
+		respondError(w, http.StatusBadRequest, "INVALID_SETTINGS", err.Error())
+		return
+	}
+
+	content, err := io.ReadAll(io.LimitReader(r.Body, fileanalysis.MaxFileBytes()))
+	if err != nil {
+		respondError(w, http.StatusBadRequest, "INVALID_REQUEST", "failed to read request body")
+		return
+	}
+	defer r.Body.Close()
+	monitoring.SetTag(span, "file_analysis.content_size", len(content))
+
+	sum := sha256.Sum256(content)
+	contentHash := hex.EncodeToString(sum[:])
+
+	h.analyzeContent(w, ctx, span, content, mimeType, rules, contentHash)
+}
+
+// analyzeContent runs the shared analysis pipeline over already-decoded bytes
+// and reports the detected entities. It never returns anonymized content.
+func (h AnalyzeHandler) analyzeContent(w http.ResponseWriter, ctx context.Context, span *monitoring.Span, content []byte, mimeType string, rules []analyzer.Rule, contentHash string) {
+	// Extract is called only after the MIME allowlist check, so
+	// fileanalysis.ErrUnsupportedFormat cannot occur here.
+	text, err := fileanalysis.Extract(bytes.NewReader(content), mimeType)
+	if err != nil {
+		h.logger.ErrorContext(ctx, "Failed to extract text from file", slog.String("error", err.Error()))
+		monitoring.SetError(span, err)
+		respondError(w, http.StatusInternalServerError, "EXTRACTION_FAILED", "failed to extract text from file")
 		return
 	}
 
@@ -157,7 +245,7 @@ func (h AnalyzeHandler) Analyze(w http.ResponseWriter, r *http.Request) {
 		DetectedEntities: detected,
 		PIIEntities:      detected,
 		ContentSHA256:    contentHash,
-		MIMEType:         fileanalysis.NormalizeMIME(req.MIMEType),
+		MIMEType:         fileanalysis.NormalizeMIME(mimeType),
 	})
 }
 

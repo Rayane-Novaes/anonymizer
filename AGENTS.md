@@ -169,7 +169,7 @@ pattern.EntityIPAddress
 |--------|------|-------------|
 | `POST` | `/api/v1/anonymize` | General — inline privacy settings in JSON body |
 | `POST` | `/api/v1/anonymize/batch` | Batch — array of items, each with its own settings |
-| `POST` | `/api/v1/files/analyze` | File analysis — detect PII inside TXT, CSV, PDF, DOCX, and PPTX documents |
+| `POST` | `/api/v1/analyze` | File analysis — detect PII inside TXT, CSV, PDF, DOCX, PPTX, and ZIP documents |
 
 ### `POST /api/v1/anonymize`
 ```json
@@ -205,9 +205,9 @@ Array of the same request shape as `/api/v1/anonymize`. Max items controlled by 
 
 Response: array of the same response shape as `/api/v1/anonymize`.
 
-### `POST /api/v1/files/analyze`
+### `POST /api/v1/analyze`
 
-Extracts the text content of a document and reports the PII entities found. It does not anonymize and never returns the content. Text formats (`text/plain`, `text/csv`) are sent as raw UTF-8; binary formats (PDF, DOCX, PPTX) are sent base64-encoded with `"content_encoding": "base64"`. Files are limited to 20 MB.
+Extracts the text content of a document and reports the PII entities found. It does not anonymize and never returns the content. Content negotiation: send `application/json` with the document inline (text formats as raw UTF-8, binary formats base64-encoded via `"content_encoding": "base64"`), or send the file bytes directly with a non-JSON `Content-Type` and configure rules via the `X-Anonymize-*` headers. Files are limited to 50 MiB by default (configurable via `MAX_FILE_BYTES`).
 
 ```json
 {

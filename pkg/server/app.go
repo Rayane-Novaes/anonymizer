@@ -189,7 +189,7 @@ func (a *AnonymizerServer) Handler() http.Handler {
 	router.Route("/api/v1", func(r chi.Router) {
 		r.Post("/anonymize", h.Anonymize)
 		r.Post("/anonymize/batch", h.AnonymizeBatch)
-		r.Post("/files/analyze", analyzeHandler.Analyze)
+		r.Post("/analyze", analyzeHandler.Analyze)
 	})
 
 	return router

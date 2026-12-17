@@ -1,12 +1,13 @@
-# POST /api/v1/files/analyze
+# POST /api/v1/analyze
 
 Detects PII inside a document by extracting its text content and running the configured entity rules against it. The endpoint only **reports** the entities found — it does not anonymize and never returns the file content.
+
+The endpoint performs content negotiation: an `application/json` body carries the document (raw UTF-8 or base64) and the entity rules inline; any other `Content-Type` sends the file bytes directly and configures the rules through the `X-Anonymize-*` headers (the same contract as `POST /api/v1/anonymize` with a `text/plain` body).
 
 ## Request
 
 **Method:** `POST`
-**Path:** `/api/v1/files/analyze`
-**Content-Type:** `application/json`
+**Path:** `/api/v1/analyze`
 
 ### Body
 
@@ -102,7 +103,7 @@ For the complete error code reference, see [errors.md](./errors.md).
 ### Detect PII in plain text
 
 ```json
-POST /api/v1/files/analyze
+POST /api/v1/analyze
 Content-Type: application/json
 
 {
@@ -130,7 +131,7 @@ HTTP 200 OK
 ### Detect PII in a PDF (base64 content)
 
 ```json
-POST /api/v1/files/analyze
+POST /api/v1/analyze
 Content-Type: application/json
 
 {
@@ -143,6 +144,19 @@ Content-Type: application/json
   ]
 }
 ```
+
+### Detect PII in a raw text/plain body (header-based rules)
+
+```text
+POST /api/v1/analyze
+Content-Type: text/plain
+X-Anonymize-Entities: EMAIL
+X-Anonymize-Strategy: redact
+
+Customer CPF: 123.456.789-09 email: user@example.com
+```
+
+The response is the same JSON report shown above. The `Content-Type` header is used as the document `mime_type`.
 
 ### Unsupported format
 

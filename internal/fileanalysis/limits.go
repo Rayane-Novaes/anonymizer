@@ -60,3 +60,8 @@ func IsSupportedMIME(mimeType string) bool {
 func MaxRequestBodyBytes() int64 {
 	return maxRequestBodyBytes()
 }
+
+// MaxFileBytes returns the current maximum content size accepted for analysis.
+func MaxFileBytes() int64 {
+	return maxFileBytes
+}

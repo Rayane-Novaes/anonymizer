@@ -21,7 +21,7 @@ This is the canonical reference for all error codes returned by the anonymizer. 
 | `400` | `NO_RULES` | text/plain request without `X-Anonymize-Entities` header and no context-injected rules | Add `X-Anonymize-Entities` header or configure a plugin to inject rules |
 | `400` | `HASH_MISMATCH` | Declared `sha256` on a file analysis request does not match the decoded content | Verify the hash or omit the `sha256` field |
 | `415` | `UNSUPPORTED_MEDIA_TYPE` | Unsupported `Content-Type` on `/api/v1/anonymize`, or non-JSON `Content-Type` on `/api/v1/anonymize/batch` | Use `application/json` or `text/plain` |
-| `422` | `UNSUPPORTED_FORMAT` | `mime_type` on `/api/v1/files/analyze` is not in the supported allowlist | Use one of the supported file formats |
+| `422` | `UNSUPPORTED_FORMAT` | `mime_type` (or `Content-Type`) on `/api/v1/analyze` is not in the supported allowlist | Use one of the supported file formats |
 | `500` | `ANONYMIZATION_FAILED` | Unexpected internal error during anonymization processing | Check server logs for details |
 | `500` | `EXTRACTION_FAILED` | Failed to extract text from an uploaded document | Verify the file is well-formed and matches the declared `mime_type` |
 | `500` | `ANALYSIS_FAILED` | Unexpected internal error during file PII analysis | Check server logs for details |
@@ -30,4 +30,4 @@ This is the canonical reference for all error codes returned by the anonymizer. 
 
 - [POST /api/v1/anonymize](./anonymize.md) — per-endpoint error details
 - [POST /api/v1/anonymize/batch](./batch.md) — per-endpoint error details
-- [POST /api/v1/files/analyze](./file-analysis.md) — per-endpoint error details
+- [POST /api/v1/analyze](./file-analysis.md) — per-endpoint error details

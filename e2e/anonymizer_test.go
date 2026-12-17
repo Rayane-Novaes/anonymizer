@@ -45,6 +45,7 @@ func TestAnonymizer(t *testing.T) {
 	t.Run("batch unsupported media type", specifications.AnonymizeBatch_UnsupportedMediaType(d))
 
 	t.Run("file analyze text/plain success", specifications.FileAnalyzeTextPlainSuccess(d))
+	t.Run("file analyze raw text/plain with headers", specifications.FileAnalyzeRawTextPlain(d))
 	t.Run("file analyze no PII found", specifications.FileAnalyzeNoPIIFound(d))
 	t.Run("file analyze CSV", specifications.FileAnalyzeCSV(d))
 	t.Run("file analyze PDF", specifications.FileAnalyzePDF(d))

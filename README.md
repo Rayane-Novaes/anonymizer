@@ -83,14 +83,14 @@ curl -X POST http://localhost:8080/api/v1/anonymize/batch \
   ]'
 ```
 
-### `POST /api/v1/files/analyze`
+### `POST /api/v1/analyze`
 
 Detects PII inside a document and reports the entities found. It **does not anonymize** and never returns the file content.
 
-Supported formats: `text/plain`, `text/csv`, `application/pdf`, DOCX, PPTX, and ZIP archives (max **50 MB** by default, configurable via the `MAX_FILE_BYTES` env var). Text content is sent as a raw UTF-8 string; binary formats (PDF, DOCX, PPTX, ZIP) are sent base64-encoded with `"content_encoding": "base64"`.
+Supported formats: `text/plain`, `text/csv`, `application/pdf`, DOCX, PPTX, and ZIP archives (max **50 MB** by default, configurable via the `MAX_FILE_BYTES` env var). The endpoint uses content negotiation: send `application/json` with the document inline (raw UTF-8, or base64 for binary formats), or send the file bytes directly with a non-JSON `Content-Type` and configure rules via the `X-Anonymize-*` headers.
 
 ```bash
-curl -X POST http://localhost:8080/api/v1/files/analyze \
+curl -X POST http://localhost:8080/api/v1/analyze \
   -H "Content-Type: application/json" \
   -d '{
     "content": "Customer CPF: 123.456.789-09 email: user@example.com",
@@ -100,6 +100,15 @@ curl -X POST http://localhost:8080/api/v1/files/analyze \
       { "name": "EMAIL", "redaction": { "replacement": "<EMAIL>" } }
     ]
   }'
+```
+
+Raw text/plain with header-based rules:
+
+```bash
+curl -X POST http://localhost:8080/api/v1/analyze \
+  -H "Content-Type: text/plain" \
+  -H "X-Anonymize-Entities: EMAIL" \
+  --data-binary "Customer CPF: 123.456.789-09 email: user@example.com"
 ```
 
 ```json

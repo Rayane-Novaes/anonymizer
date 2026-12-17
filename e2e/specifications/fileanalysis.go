@@ -59,6 +59,29 @@ func FileAnalyzeNoPIIFound(api AnonymizerClient) func(t *testing.T) {
 	}
 }
 
+// FileAnalyzeRawTextPlain detects entities when the file is sent as a raw
+// text/plain body with the entity rules configured via X-Anonymize-* headers.
+func FileAnalyzeRawTextPlain(api AnonymizerClient) func(t *testing.T) {
+	return func(t *testing.T) {
+		headers := map[string][]string{
+			"Content-Type":         {"text/plain"},
+			"X-Anonymize-Entities": {"EMAIL"},
+			"X-Anonymize-Strategy": {"redact"},
+		}
+		body := "Customer CPF: 123.456.789-09 email: user@example.com"
+
+		resp, err := api.AnalyzeFile(context.Background(), body, headers)
+		require.NoError(t, err)
+		assert.Equal(t, http.StatusOK, resp.StatusCode)
+
+		result := decodeFileAnalyze(t, resp.Body)
+		assert.Equal(t, "ANALYZED", result.Status)
+		assert.Equal(t, "text/plain", result.MIMEType)
+		assert.NotEmpty(t, result.ContentSHA256)
+		assert.Contains(t, result.DetectedEntities, "EMAIL")
+	}
+}
+
 // FileAnalyzeCSV detects entities in CSV content.
 func FileAnalyzeCSV(api AnonymizerClient) func(t *testing.T) {
 	return func(t *testing.T) {
